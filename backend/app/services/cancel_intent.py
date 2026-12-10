@@ -91,8 +91,7 @@ def check_cancel_intent(settings: Settings, text: str) -> CancelCheck:
 
 
 def move_to_trash(issue: Issue) -> bool:
-    """이슈를 휴지통으로 보낸다. 소프트 삭제 컬럼(deleted_at)이 있을 때만 값을 채운다."""
-    if not hasattr(Issue, "deleted_at"):
-        return False
-    issue.deleted_at = utcnow()
+    """이슈를 휴지통으로 보낸다(trashed_at 을 채운다). 이미 휴지통에 있으면 시각을 그대로 둔다."""
+    if issue.trashed_at is None:
+        issue.trashed_at = utcnow()
     return True

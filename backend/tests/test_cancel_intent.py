@@ -112,10 +112,8 @@ def test_cancel_speech_goes_to_trash_without_extraction(db, settings, tmp_path, 
     assert extraction["cause"]["value"] is None
     assert extraction["event_type"]["value"] is None
     assert extraction["mentioned_time_resolved"] is None
-    soft_delete = hasattr(Issue, "deleted_at")
-    assert meta["trashed"] is soft_delete
-    if soft_delete:
-        assert issue.deleted_at is not None
+    assert meta["trashed"] is True
+    assert issue.trashed_at is not None
 
 
 @pytest.mark.parametrize("text", REPORT_TEXTS)
@@ -127,8 +125,7 @@ def test_reports_with_cancel_words_stay(db, settings, tmp_path, accounts, text) 
     assert issue.ai_extraction["cancel_intent"]["value"] == "keep"
     assert issue.ai_extraction["cancel_intent"]["needs_review"] is False
     assert issue.ai_extraction["event_type"]["probabilities"]
-    if hasattr(Issue, "deleted_at"):
-        assert issue.deleted_at is None
+    assert issue.trashed_at is None
 
 
 def test_ambiguous_cancel_needs_review_and_keeps_report(db, settings, tmp_path, accounts, monkeypatch) -> None:
