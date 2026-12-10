@@ -52,6 +52,8 @@ export type ServerIssue = {
   start_trigger?: string | null;
   location?: ServerLocation | null;
   trashed_at?: string | null;
+  /** 이슈에 따로 저장하는 값. 지도에서 고친 위치는 여기의 latitude, longitude 에 들어간다. */
+  ticket?: { latitude: number | null; longitude: number | null } | null;
 };
 
 export type ServerRecordingResult = {

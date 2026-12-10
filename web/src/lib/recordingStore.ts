@@ -1,4 +1,4 @@
-import type { DriveSession, PendingRecording, RecordingAnalysis, RecordingEntry, RecordingLocation, RecordingReview, StructuredFieldKey, SupervisorId } from "@/types/report";
+import type { DriveSession, PendingRecording, RecordingAnalysis, RecordingEntry, RecordingLocation, RecordingReview, Severity, StructuredFieldKey, SupervisorId } from "@/types/report";
 import { FIELD_CONFIG, keyForLabel, labelForKey } from "./recordingPresentation";
 import {
   createDrive, deleteIssueForever, fetchIssueAudio, finishDrive, listDrives, listIssues, listReviews, patchIssue, putReview, restoreIssue, trashIssue, uploadRecording,
@@ -9,18 +9,19 @@ import {
 
 const FIELD_KEYS = Object.keys(FIELD_CONFIG) as StructuredFieldKey[];
 
-function toSession(drive: ServerDrive): DriveSession {
-  return { id: drive.id, supervisorId: drive.operator_id, number: drive.number, startedAt: drive.started_at, endedAt: drive.ended_at };
-}
-
 /** 서버 시각에 시간대 표시가 없으면 UTC 로 본다. */
 function utc(value: string) {
   return /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value}Z`;
 }
 
-function toLocation(location: ServerLocation | null | undefined): RecordingLocation | undefined {
+function toSession(drive: ServerDrive): DriveSession {
+  return { id: drive.id, supervisorId: drive.operator_id, number: drive.number, startedAt: utc(drive.started_at), endedAt: drive.ended_at ? utc(drive.ended_at) : null };
+}
+
+/** 위치 시각이 없는 옛 녹음(서버 시드 예시 등)은 녹음 시각으로 대신한다. 빈 시각을 그대로 두면 날짜 표시에서 화면이 멈춘다. */
+function toLocation(location: ServerLocation | null | undefined, recordedAt: string): RecordingLocation | undefined {
   if (!location) return undefined;
-  const requestedAt = location.requested_at ? utc(location.requested_at) : "";
+  const requestedAt = location.requested_at ? utc(location.requested_at) : recordedAt;
   if (location.status === "available" && location.latitude != null && location.longitude != null) {
     return {
       status: "available", requestedAt, latitude: location.latitude, longitude: location.longitude,
@@ -47,8 +48,11 @@ function toAnalysis(extraction: ServerExtraction | null | undefined): RecordingA
     if (label) fields[key] = label;
     if (classified?.needs_review) needsReview.push(key);
   }
+  const severity = extraction?.severity?.value;
   return {
     fields, needsReview,
+    severity: severity === "high" || severity === "medium" || severity === "low" ? severity : null,
+    severityNeedsReview: !!extraction?.severity?.needs_review,
     cause: extraction?.cause?.value ?? null,
     place: extraction?.location?.value ?? null,
     mentionedTime: extraction?.mentioned_time?.value ?? null,
@@ -65,7 +69,16 @@ function toReview(review: ServerReview): RecordingReview {
   };
 }
 
+/** 이슈에 저장된 좌표가 녹음 시작 위치와 다르면 지도에서 직접 고친 위치다. */
+function toPinned(issue: ServerIssue, location: RecordingLocation | undefined) {
+  const latitude = issue.ticket?.latitude, longitude = issue.ticket?.longitude;
+  if (latitude == null || longitude == null) return undefined;
+  if (location?.status === "available" && Math.abs(location.latitude - latitude) < 1e-7 && Math.abs(location.longitude - longitude) < 1e-7) return undefined;
+  return { latitude, longitude };
+}
+
 function toEntry(issue: ServerIssue, review: ServerReview | undefined): RecordingEntry {
+  const location = toLocation(issue.location, utc(issue.recorded_at));
   const errors = issue.pipeline_meta?.errors ? Object.keys(issue.pipeline_meta.errors) : [];
   return {
     id: issue.recording_id,
@@ -74,7 +87,8 @@ function toEntry(issue: ServerIssue, review: ServerReview | undefined): Recordin
     recordedAt: utc(issue.recorded_at),
     durationSec: issue.duration_sec ?? 0,
     sessionId: issue.drive_session_id ?? undefined,
-    location: toLocation(issue.location),
+    location,
+    pinnedLocation: toPinned(issue, location),
     startTrigger: issue.start_trigger === "intervention" ? "intervention" : issue.start_trigger === "button" ? "button" : undefined,
     transcript: issue.transcript?.corrected_text ?? "",
     analysis: toAnalysis(issue.final_extraction ?? issue.ai_extraction),
@@ -144,6 +158,16 @@ export async function saveReview(recording: RecordingEntry, review: RecordingRev
   }
   const confirm = status === "reviewed" && recording.issueStatus !== "confirmed";
   if (Object.keys(patch).length || confirm) await patchIssue(recording.issueId, { ...patch, confirm });
+}
+
+/** 심각도는 검토 자동 저장과 따로, 고르는 즉시 이슈에 저장한다. 확정(confirm)은 하지 않는다. */
+export async function saveSeverity(recording: RecordingEntry, severity: Severity) {
+  await patchIssue(recording.issueId, { severity, confirm: false });
+}
+
+/** 지도에서 고친 위치를 이슈에 저장한다. 녹음 시작 때 받은 원래 위치는 그대로 남는다. */
+export async function saveLocation(recording: RecordingEntry, latitude: number, longitude: number) {
+  await patchIssue(recording.issueId, { latitude, longitude, confirm: false });
 }
 
 export async function trashRecording(recording: RecordingEntry) { await trashIssue(recording.issueId); }

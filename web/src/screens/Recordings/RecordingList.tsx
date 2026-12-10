@@ -1,5 +1,5 @@
 import { ChevronRight, Mic, Search, Trash2 } from "lucide-react";
-import { dateText, focusStyle, locationText, recordingStatus, recordingSummary, recordingTitle, STATUS_LABEL, timeText } from "@/lib/recordingPresentation";
+import { dateText, focusStyle, locationText, recordingStatus, recordingSummary, recordingTitle, SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE, STATUS_LABEL, timeText } from "@/lib/recordingPresentation";
 import { formatTime } from "@/lib/formatTime";
 import type { DriveSession, RecordingEntry } from "@/types/report";
 import StateView from "@/components/StateView";
@@ -53,15 +53,20 @@ export default function RecordingList({ supervisorName, recordings, sessions, cu
       </div>
       <div className="rise" style={rise(80)}>
         <label htmlFor="recording-search" className="sr-only">녹음 검색</label>
-        <div className="relative"><Search className="absolute top-3.5 left-3 size-5 text-ink-sub" aria-hidden="true" /><input id="recording-search" name="recording-search" type="search" value={options.query} onChange={event => change({ query: event.target.value })} placeholder="전사·정리 항목·메모 등으로 검색" className={`${control} w-full pr-3 pl-10`} /></div>
+        <div className="relative"><Search className="absolute top-3.5 left-3 size-5 text-ink-sub" aria-hidden="true" /><input id="recording-search" name="recording-search" type="search" value={options.query} onChange={event => change({ query: event.target.value })} placeholder="전사, 정리 항목, 메모 등으로 검색" className={`${control} w-full pr-3 pl-10`} /></div>
       </div>
       <div className="rise grid grid-cols-2 gap-3" style={rise(120)}>
         <div><label htmlFor="recording-status" className="sr-only">검토 상태</label><select id="recording-status" value={options.status} onChange={event => change({ status: event.target.value as ListOptions['status'] })} className={`${control} w-full`}><option value="all">전체 상태</option>{Object.entries(STATUS_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         <div><label htmlFor="recording-sort" className="sr-only">정렬</label><select id="recording-sort" value={options.sort} onChange={event => change({ sort: event.target.value as ListOptions['sort'] })} className={`${control} w-full`}><option value="latest">최신순</option><option value="oldest">오래된순</option></select></div>
       </div>
-      {loading ? <StateView kind="loading" message="녹음을 불러오는 중이에요…" /> : error ? <StateView kind="error" message="녹음을 불러오지 못했어요. 다시 시도해 주세요." onRetry={onRetry} /> : <div key={`${options.scope}|${options.status}|${options.sort}`} className="flex flex-col gap-3">
-        <p role="status" className="rise text-[13px] font-semibold text-ink-sub" style={rise(0)}>{options.scope === "session" ? (currentSession ? `${currentSession.number}회차` : "시작한 운행이 없어요") : "전체 녹음"} · {list.length.toLocaleString("ko-KR")}건</p>
-        {list.length === 0 && <StateView kind="empty" title={recordings.length === 0 ? "아직 보관한 녹음이 없어요" : "조건에 맞는 녹음이 없어요"} message={recordings.length === 0 ? "대기 화면에서 운행을 시작하고 첫 녹음을 남겨 주세요." : "전체 녹음을 선택하거나 검색·필터 조건을 바꿔 주세요."} action={<button type="button" onClick={() => onOptions({ ...INITIAL_LIST_OPTIONS, scope: "all" })} className={`min-h-11 rounded-button bg-surface px-4 text-[14px] font-bold ${focusStyle}`}>전체 녹음 보기</button>} />}
+      {/* 하루치 재검토 시간을 줄이려고 심각도 "상"만 먼저 볼 수 있게 한다. */}
+      <div role="group" aria-label="심각도" className="rise flex items-center gap-2" style={rise(140)}>
+        <span className="shrink-0 text-[13px] font-bold text-ink-sub">심각도</span>
+        {(["all", ...SEVERITY_ORDER] as const).map(value => <button type="button" key={value} aria-pressed={options.severity === value} onClick={() => change({ severity: value })} className={`min-h-10 flex-1 rounded-full border text-[14px] font-bold transition-colors ${focusStyle} ${options.severity === value ? "border-ink bg-ink text-white" : "border-line bg-white text-ink"}`}>{value === "all" ? "전체" : SEVERITY_LABEL[value]}</button>)}
+      </div>
+      {loading ? <StateView kind="loading" message="녹음을 불러오는 중이에요…" /> : error ? <StateView kind="error" message="녹음을 불러오지 못했어요. 다시 시도해 주세요." onRetry={onRetry} /> : <div key={`${options.scope}|${options.status}|${options.severity}|${options.sort}`} className="flex flex-col gap-3">
+        <p role="status" className="rise text-[13px] font-semibold text-ink-sub" style={rise(0)}>{options.scope === "session" ? (currentSession ? `${currentSession.number}회차` : "시작한 운행이 없어요") : "전체 녹음"}, {list.length.toLocaleString("ko-KR")}건</p>
+        {list.length === 0 && <StateView kind="empty" title={recordings.length === 0 ? "아직 보관한 녹음이 없어요" : "조건에 맞는 녹음이 없어요"} message={recordings.length === 0 ? "대기 화면에서 운행을 시작하고 첫 녹음을 남겨 주세요." : "전체 녹음을 선택하거나 검색, 필터 조건을 바꿔 주세요."} action={<button type="button" onClick={() => onOptions({ ...INITIAL_LIST_OPTIONS, scope: "all" })} className={`min-h-11 rounded-button bg-surface px-4 text-[14px] font-bold ${focusStyle}`}>전체 녹음 보기</button>} />}
         {sessionGroups.map(([sessionId, records], groupIndex) => {
           const groupSession = sessionById.get(sessionId);
           const label = groupSession ? `${groupSession.number}회차` : sessionId ? "회차 정보 없음" : "이전 녹음 (회차 없음)";
@@ -69,8 +74,9 @@ export default function RecordingList({ supervisorName, recordings, sessions, cu
             const session = record.sessionId ? sessionById.get(record.sessionId) : undefined;
             const status = recordingStatus(record);
             return <button key={record.id} type="button" onClick={() => onOpen(record.id)} style={rise(60 + Math.min(cardIndex, 7) * 45)} className={`rise relative flex w-full flex-col gap-2 rounded-[20px] border border-line bg-white p-4 pr-10 text-left shadow-card transition-[background-color,scale] duration-150 hover:border-ink-sub active:scale-[0.99] active:bg-kakao-soft ${focusStyle}`}>
-              <span className="flex w-full min-w-0 items-center gap-3">
+              <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${status === "reviewed" ? "bg-ok-soft text-ok-ink" : status === "flagged" ? "bg-warning-soft text-warning-ink" : status === "trashed" ? "bg-danger-soft text-danger-ink" : "bg-surface text-ink-sub"}`}>{STATUS_LABEL[status]}</span>
+                {record.analysis.severity && <span aria-label={`심각도 ${SEVERITY_LABEL[record.analysis.severity]}`} className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${SEVERITY_STYLE[record.analysis.severity]}`}>심각도 {SEVERITY_LABEL[record.analysis.severity]}</span>}
                 <span className="shrink-0 whitespace-nowrap text-[13px] font-bold text-ink tabular-nums">{locationText(record)}</span>
                 {record.cancelDecision === "review" && !record.trashedAt && <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-ink">취소 요청?</span>}
               </span>

@@ -46,12 +46,18 @@ export type RecordingLocation = { requestedAt: string } & (
  */
 export type RecordingStartTrigger = "button" | "intervention";
 
+/** 심각도. 서버 분류 값 그대로 쓰고 화면에는 상, 중, 하로 보여 준다. */
+export type Severity = "high" | "medium" | "low";
+
 /** 서버가 정리한 결과 중 화면에 보여 주는 값 */
 export type RecordingAnalysis = {
-  /** 장소·이전 동작·대상 유형·반응. 값은 화면 표시용 한국어 이름이다. */
+  /** 도로 유형, 이전 동작, 대상 유형, 반응. 값은 화면 표시용 한국어 이름이다. */
   fields: Partial<Record<StructuredFieldKey, string>>;
   /** 확신이 낮아 확인이 필요한 항목 */
   needsReview: StructuredFieldKey[];
+  /** 심각도와 확인 필요 여부. 검토 저장(/api/reviews)에는 넣지 않고 이슈에 바로 저장한다. */
+  severity: Severity | null;
+  severityNeedsReview: boolean;
   cause: string | null;
   place: string | null;
   mentionedTime: string | null;
@@ -70,6 +76,8 @@ export type StoredRecording = {
   durationSec: number;
   sessionId?: string;
   location?: RecordingLocation;
+  /** 지도에서 직접 고친 위치. 고친 적이 없으면 없다. */
+  pinnedLocation?: { latitude: number; longitude: number };
   startTrigger?: RecordingStartTrigger;
   /** 받아쓴 글 (용어 보정 후) */
   transcript: string;

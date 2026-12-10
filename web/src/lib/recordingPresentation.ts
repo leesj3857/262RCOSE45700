@@ -1,4 +1,4 @@
-import type { RecordingEntry, RecordingReview, RecordingStatus, StructuredFieldKey } from "@/types/report";
+import type { RecordingEntry, RecordingReview, RecordingStatus, Severity, StructuredFieldKey } from "@/types/report";
 
 export const STATUS_LABEL: Record<RecordingStatus, string> = { new: "미검토", flagged: "조치 필요", reviewed: "검토 완료", trashed: "휴지통" };
 /**
@@ -6,11 +6,16 @@ export const STATUS_LABEL: Record<RecordingStatus, string> = { new: "미검토",
  * 검토 저장(/api/reviews)에는 label 을, 이슈 수정(/api/issues PATCH)에는 key 를 보낸다.
  */
 export const FIELD_CONFIG: Record<StructuredFieldKey, { label: string; description: string; serverField: string; options: readonly string[]; keys: Readonly<Record<string, string>> }> = {
-  roadType: { label: "장소", description: "이슈가 생긴 곳의 도로 모양", serverField: "road_type", options: ["교차로", "곡선로", "합류로", "직선로", "횡단보도"], keys: { intersection: "교차로", curve: "곡선로", merge: "합류로", straight: "직선로", crosswalk: "횡단보도" } },
+  roadType: { label: "도로 유형", description: "이슈가 생긴 곳의 도로 모양", serverField: "road_type", options: ["교차로", "곡선로", "합류로", "직선로", "횡단보도"], keys: { intersection: "교차로", curve: "곡선로", merge: "합류로", straight: "직선로", crosswalk: "횡단보도" } },
   previousAction: { label: "이전 동작", description: "이슈 직전에 내 차가 하던 동작", serverField: "ego_action_before", options: ["직진", "차선 변경", "좌회전", "우회전", "유턴", "정차 중"], keys: { going_straight: "직진", lane_change: "차선 변경", left_turn: "좌회전", right_turn: "우회전", u_turn: "유턴", stopped: "정차 중" } },
   targetType: { label: "대상 유형", description: "이슈와 관련된 대상", serverField: "target_type", options: ["차량", "보행자", "이륜차", "없음", "미확인"], keys: { vehicle: "차량", pedestrian: "보행자", two_wheeler: "이륜차", none: "없음", unknown: "미확인" } },
   reaction: { label: "반응", description: "이슈 이후 내 차가 보인 반응", serverField: "ego_reaction", options: ["급감속", "급가속", "과조향", "정차"], keys: { hard_decel: "급감속", hard_accel: "급가속", oversteer: "과조향", stop: "정차" } },
 };
+
+/** 심각도 화면 이름. 서버 값은 high, medium, low 이다. */
+export const SEVERITY_LABEL: Record<Severity, string> = { high: "상", medium: "중", low: "하" };
+export const SEVERITY_ORDER: Severity[] = ["high", "medium", "low"];
+export const SEVERITY_STYLE: Record<Severity, string> = { high: "bg-danger-soft text-danger-ink", medium: "bg-warning-soft text-warning-ink", low: "bg-surface text-ink-sub" };
 
 /** 서버 분류 값 → 화면 이름 */
 export function labelForKey(field: StructuredFieldKey, key: string | null | undefined) {
@@ -38,10 +43,16 @@ export const dateText = (value: string) => new Intl.DateTimeFormat("ko-KR", { ye
 export const timeText = (value: string) => new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 export const recordingTitle = (record: RecordingEntry) => record.review?.title || `${timeText(record.recordedAt)} 주행 이슈 녹음`;
 export const recordingStatus = (record: RecordingEntry): RecordingStatus => record.trashedAt ? "trashed" : record.review?.status ?? "new";
+/** 화면에 쓸 좌표. 지도에서 고친 위치가 있으면 그것을, 없으면 녹음 시작 위치를 쓴다. */
+export function recordingCoords(record: RecordingEntry) {
+  if (record.pinnedLocation) return record.pinnedLocation;
+  const location = record.location;
+  return location?.status === "available" ? { latitude: location.latitude, longitude: location.longitude } : null;
+}
 /** 목록에 보여 줄 위치. 주소 변환은 하지 않고 좌표를 그대로 보여 준다. */
 export function locationText(record: RecordingEntry) {
-  const location = record.location;
-  return location?.status === "available" ? `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}` : "위치 없음";
+  const coords = recordingCoords(record);
+  return coords ? `${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}` : "위치 없음";
 }
 export function recordingSummary(record: RecordingEntry) {
   const review = reviewFor(record);

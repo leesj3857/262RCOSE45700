@@ -3,7 +3,6 @@ import { AlertCircle } from "lucide-react";
 import Login from "@/screens/Login/Login";
 import Standby from "@/screens/Standby/Standby";
 import Record, { type FinishReason } from "@/screens/Record/Record";
-import { primeSpeech, speak } from "@/lib/speak";
 // import Review from "@/screens/Review/Review";
 import Button from "@/components/Button";
 import ConfirmSheet from "@/components/ConfirmSheet";
@@ -100,7 +99,6 @@ export default function App() {
   }
 
   function beginRecording() {
-    primeSpeech(); // iOS 사파리에서 이후 자동 음성 안내가 나오도록 버튼을 누른 순간에 준비해 둔다.
     if (!activeSession || sessionAction || data.loading || data.error || drivePermissions?.microphone === "checking" || drivePermissions?.location === "checking") return;
     locationRequest.current?.controller.abort();
     const controller = new AbortController();
@@ -183,8 +181,16 @@ export default function App() {
     setAudioClips([]);
   }
 
-  function handleFinish(blob: Blob, durationSec: number, reason: FinishReason) {
+  function handleFinish(blob: Blob, durationSec: number, reason: FinishReason, heardSpeech: boolean | null) {
     if (supervisorId === null || !activeSession) return;
+    // 말소리가 없던 녹음(무음, 주변 소음만 있던 녹음)은 올리지 않는다. 목소리 감지를 못 쓰는 기기(null)는 그대로 올린다.
+    if (heardSpeech === false) {
+      locationRequest.current?.controller.abort();
+      locationRequest.current = null;
+      setNotice("말소리가 들리지 않아 녹음을 저장하지 않았어요. 이슈가 있었다면 다시 녹음해 주세요.");
+      setScreen("standby");
+      return;
+    }
     const recording: PendingRecording = {
       supervisorId, audio: blob,
       recordedAt: startedAt.current || new Date().toISOString(), durationSec,
@@ -192,8 +198,6 @@ export default function App() {
       startTrigger: startTriggerRef.current,
     };
     finishReasonRef.current = reason;
-    // 화면을 보지 않아도 알 수 있게, 말 없이 끝난 경우는 소리로도 알린다.
-    if (reason === "nospeech") void speak("말씀이 없어서 녹음을 마쳤어요. 나중에 목록에서 채워 주세요.", "ended");
     setPending(recording);
     void commitRecording(recording);
   }
@@ -214,9 +218,7 @@ export default function App() {
       await data.reload();
       locationRequest.current = null;
       setPending(null);
-      const ended = finishReasonRef.current === "nospeech"
-        ? "말이 없어서 녹음을 마쳤어요. 이슈를 놓치지 않게 목록에 남겨 두었으니 나중에 채워 주세요."
-        : finishReasonRef.current === "silence"
+      const ended = finishReasonRef.current === "silence"
         ? "4초 동안 목소리가 들리지 않아 녹음을 마쳤어요."
         : finishReasonRef.current === "voice" ? "음성 종료 명령을 인식해 녹음을 마쳤어요." : "";
       const outcome = uploadOutcome(result);

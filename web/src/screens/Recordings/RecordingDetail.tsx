@@ -2,11 +2,11 @@ import { useState } from "react";
 import { AlertTriangle, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, MapPin, Pencil, RotateCcw, Route, Timer, Trash2, UserRound, XCircle } from "lucide-react";
 import Button from "@/components/Button";
 import OptionMenu from "@/components/OptionMenu";
-import { dateText, DEMO_VEHICLE_DATA, FIELD_CONFIG, focusStyle, locationText, recordingTitle, STATUS_LABEL, timeText } from "@/lib/recordingPresentation";
-import { deleteRecordingForever, loadRecordingAudio, restoreRecording, trashRecording } from "@/lib/recordingStore";
+import { dateText, DEMO_VEHICLE_DATA, FIELD_CONFIG, focusStyle, locationText, recordingTitle, SEVERITY_LABEL, SEVERITY_ORDER, STATUS_LABEL, timeText } from "@/lib/recordingPresentation";
+import { deleteRecordingForever, loadRecordingAudio, restoreRecording, saveLocation, saveSeverity, trashRecording } from "@/lib/recordingStore";
 import useReviewAutosave from "@/lib/useReviewAutosave";
 import { formatTime } from "@/lib/formatTime";
-import type { DriveSession, RecordingEntry, RecordingStatus, StructuredFieldKey } from "@/types/report";
+import type { DriveSession, RecordingEntry, RecordingStatus, Severity, StructuredFieldKey } from "@/types/report";
 import { RecordingFold, RecordingFrame } from "./RecordingChrome";
 import RecordingPlayer from "./RecordingPlayer";
 import RecordingLocationMap from "./RecordingLocationMap";
@@ -36,6 +36,8 @@ export default function RecordingDetail({ supervisorName, recording, session, po
   const [menu, setMenu] = useState<{ key: StructuredFieldKey; placement: "up" | "down"; maxHeight: number } | null>(null);
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashError, setTrashError] = useState("");
+  const [severity, setSeverity] = useState<Severity | null>(recording.analysis.severity);
+  const [severityError, setSeverityError] = useState("");
   const isTrashed = !!recording.trashedAt;
   const analysis = recording.analysis;
   const startLabel = recording.startTrigger === "intervention" ? "수동 개입" : recording.startTrigger === "button" ? "직접 녹음" : "기록 없음";
@@ -100,6 +102,20 @@ export default function RecordingDetail({ supervisorName, recording, session, po
     catch { setTrashError("영구 삭제하지 못했어요. 다시 시도해 주세요."); setTrashBusy(false); }
   }
 
+  /** 고르는 즉시 저장한다. 실패하면 이전 값으로 되돌린다. */
+  async function pickSeverity(value: Severity) {
+    if (value === severity) return;
+    const previous = severity;
+    setSeverity(value); setSeverityError("");
+    try { await saveSeverity(recording, value); onSaved(); }
+    catch { setSeverity(previous); setSeverityError("심각도를 저장하지 못했어요. 다시 시도해 주세요."); }
+  }
+
+  async function changeLocation(latitude: number, longitude: number) {
+    await saveLocation(recording, latitude, longitude);
+    onSaved();
+  }
+
   const previousStatus = draft.status === "trashed" ? "new" : draft.status;
 
   return <RecordingFrame tone="white">
@@ -157,8 +173,19 @@ export default function RecordingDetail({ supervisorName, recording, session, po
         </div>
       </fieldset>
 
+      <fieldset className="rise" style={rise(85)} disabled={isTrashed}>
+        <legend className="mb-3 flex items-center gap-2 text-[15px] font-extrabold">심각도{analysis.severityNeedsReview && draft.status !== "reviewed" && <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-bold text-warning-ink">확인 필요</span>}</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {SEVERITY_ORDER.map(value => <label key={value} className={`flex min-h-12 items-center justify-center rounded-[8px] border text-[16px] font-extrabold transition-[background-color,color,border-color] duration-200 ${isTrashed ? "cursor-not-allowed opacity-55" : "cursor-pointer"} ${severity === value ? (value === "high" ? "border-danger bg-danger text-white" : "border-ink bg-ink text-white") : "border-line text-ink-sub"}`}>
+            <input type="radio" name="severity" value={value} checked={severity === value} disabled={isTrashed} onChange={() => void pickSeverity(value)} className="sr-only" />{SEVERITY_LABEL[value]}
+          </label>)}
+        </div>
+        {!severity && <p className="mt-2 text-[13px] text-ink-sub">AI가 심각도를 정하지 못했어요. 직접 골라 주세요.</p>}
+        {severityError && <p role="alert" className="mt-2 text-[13px] text-danger-ink">{severityError}</p>}
+      </fieldset>
+
       <section className={`rise relative ${menu ? "z-30" : ""}`} style={rise(110)}>
-        <h2 className="mb-2 flex items-center gap-2 text-[15px] font-extrabold">정리 항목{draft.status !== "reviewed" && <span className="rounded-full bg-kakao-soft px-2.5 py-0.5 text-[12px] font-bold">AI 자동 정리 · 확인 필요</span>}</h2>
+        <h2 className="mb-2 flex items-center gap-2 text-[15px] font-extrabold">정리 항목{draft.status !== "reviewed" && <span className="rounded-full bg-kakao-soft px-2.5 py-0.5 text-[12px] font-bold">AI 자동 정리, 확인 필요</span>}</h2>
         <fieldset>
           <legend className="sr-only">정리 항목 선택</legend>
           <div className="divide-y divide-line border-y border-line">
@@ -199,7 +226,7 @@ export default function RecordingDetail({ supervisorName, recording, session, po
             {analysis.mentionedTime && <div className="flex justify-between gap-3 py-2.5"><dt className="shrink-0 text-ink-sub">말한 시점</dt><dd className="text-right font-bold">{analysis.mentionedTime}{analysis.estimatedAt && <span className="ml-1 font-normal text-ink-sub">(약 {timeText(analysis.estimatedAt)})</span>}</dd></div>}
           </dl>}
         </RecordingFold>
-        <RecordingLocationMap location={recording.location} />
+        <RecordingLocationMap location={recording.location} pinned={recording.pinnedLocation} disabled={isTrashed} onSave={changeLocation} />
         <RecordingVideo durationSec={recording.durationSec} />
         {/* TODO(backend): 녹음 시각·회차와 연결된 차량 로그(이전 동작·속도·차선·저크 등)를 서버에서 조회해 표시한다. 기기 위치를 차량 GPS로 대체 사용하지 않는다. */}
         <RecordingFold title="차량 데이터" badge="임시 데이터">

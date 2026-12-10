@@ -14,10 +14,15 @@ const SPEECH_PROBABILITY = 0.5;
  * ignoreRef 가 true 인 동안(앱이 음성 안내를 읽는 중)은 들리는 소리를 목소리로 보지 않는다.
  * 스피커 안내가 마이크로 들어가 "말을 시작했다"고 잘못 판단하는 것을 막는다.
  */
-export default function useAudioLevels(stream: MediaStream | null, ignoreRef?: RefObject<boolean>): { levels: number[]; quietMs: number; startingSilentMs: number; vadFailed: boolean } {
+/**
+ * speechMs: 녹음하는 동안 목소리로 판단한 시간의 합. 너무 짧으면 말을 안 한 녹음으로 보고 저장하지 않는다.
+ * 주변 소음이 잠깐 목소리로 잡혀도 합이 짧아서 걸러진다.
+ */
+export default function useAudioLevels(stream: MediaStream | null, ignoreRef?: RefObject<boolean>): { levels: number[]; quietMs: number; startingSilentMs: number; speechMs: number; vadFailed: boolean } {
   const [levels, setLevels] = useState<number[]>(EMPTY_LEVELS);
   const [quietMs, setQuietMs] = useState(0);
   const [startingSilentMs, setStartingSilentMs] = useState(0);
+  const [speechMs, setSpeechMs] = useState(0);
   const [vadFailed, setVadFailed] = useState(false);
 
   useEffect(() => {
@@ -51,6 +56,7 @@ export default function useAudioLevels(stream: MediaStream | null, ignoreRef?: R
     let heard = false;
     let quiet = 0;
     let startingSilent = 0;
+    let speech = 0;
 
     void import("@ricky0123/vad-web").then(({ MicVAD: Vad }) => Vad.new({
       model: "v5",
@@ -63,6 +69,8 @@ export default function useAudioLevels(stream: MediaStream | null, ignoreRef?: R
       onFrameProcessed: (probabilities) => {
         if (probabilities.isSpeech >= SPEECH_PROBABILITY && !ignoreRef?.current) {
           heard = true;
+          speech += 32;
+          setSpeechMs(speech);
           quiet = 0;
           startingSilent = 0;
           setStartingSilentMs(0);
@@ -89,5 +97,5 @@ export default function useAudioLevels(stream: MediaStream | null, ignoreRef?: R
     };
   }, [stream, ignoreRef]);
 
-  return { levels, quietMs, startingSilentMs, vadFailed };
+  return { levels, quietMs, startingSilentMs, speechMs, vadFailed };
 }
