@@ -3,6 +3,7 @@ import { MicOff, Square } from "lucide-react";
 import Button from "@/components/Button";
 import { formatTime } from "@/lib/formatTime";
 import useAudioLevels from "./useAudioLevels";
+import SpeakGuide from "./SpeakGuide";
 import Waveform from "./Waveform";
 
 /** 녹음이 끝난 이유: 직접 끝냄 / 음성 명령 / 말한 뒤 무음 / 처음부터 말이 없음 */
@@ -236,7 +237,7 @@ export default function Record({ onFinish, onCancel }: Props) {
   }, [ready, error]);
 
   return (
-    <main className={`app-frame mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pt-6 pb-8 text-white transition-colors duration-500 ${isWaitingForIssue ? "bg-[#333333]" : "bg-ink"}`}>
+    <main className={`app-frame mx-auto flex min-h-dvh w-full max-w-[430px] flex-col px-5 pt-6 pb-8 text-white [@media(max-height:700px)]:pt-3 [@media(max-height:700px)]:pb-3 transition-colors duration-500 ${isWaitingForIssue ? "bg-[#333333]" : "bg-ink"}`}>
       <header className="flex justify-center">
         {error ? (
           <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-[13px] font-semibold text-white/70">
@@ -255,7 +256,7 @@ export default function Record({ onFinish, onCancel }: Props) {
       </header>
 
       <section className="flex flex-1 flex-col items-center justify-center gap-3">
-        <p className="text-[64px] leading-none font-extrabold tabular-nums tracking-tight">
+        <p className="text-[64px] leading-none font-extrabold tabular-nums tracking-tight [@media(max-height:700px)]:text-[48px]">
           {formatTime(seconds)}
         </p>
 
@@ -279,9 +280,12 @@ export default function Record({ onFinish, onCancel }: Props) {
           </>
         )}
 
+        {/* 무엇을 말할지 키워드로 보여 준다 (마이크를 못 쓰면 숨김) */}
+        {!error && <div className="mt-4 w-full"><SpeakGuide dim={!ready} /></div>}
+
         {/* 파형 표시 (마이크를 못 쓰면 숨김) */}
         {!error && (
-          <div className="mt-10 w-full">
+          <div className="mt-4 w-full">
             <Waveform levels={levels} />
             <div className="mt-6 h-1 w-full overflow-hidden rounded-full bg-white/15" aria-hidden="true">
               <div className="h-full rounded-full bg-kakao transition-[width] duration-100 ease-linear" style={{ width: `${silenceRatio * 100}%` }} />
@@ -296,7 +300,7 @@ export default function Record({ onFinish, onCancel }: Props) {
       </section>
 
       <section className="flex flex-col gap-2">
-        <Button onClick={() => handleFinish("manual")} disabled={!ready} className="h-[84px] w-full rounded-[24px] text-[22px] font-extrabold disabled:bg-white/15 disabled:text-white/40">
+        <Button onClick={() => handleFinish("manual")} disabled={!ready} className="h-[84px] [@media(max-height:700px)]:h-[68px] w-full rounded-[24px] text-[22px] font-extrabold disabled:bg-white/15 disabled:text-white/40">
           <Square className="size-6 fill-current" aria-hidden="true" />
           녹음 끝내기
         </Button>

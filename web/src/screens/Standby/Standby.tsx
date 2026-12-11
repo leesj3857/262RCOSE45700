@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronRight, Info, Mic, Play, Square } from "lucide-react";
+import { ChevronRight, Info, Mic, Play, RotateCw, Square } from "lucide-react";
 import type { DriveSession, Supervisor } from "@/types/report";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { focusStyle } from "@/lib/recordingPresentation";
@@ -15,6 +15,9 @@ type Props = {
   actionState: "idle" | "busy";
   actionError: string;
   notice: string;
+  /** 서버로 보내는 중인 녹음 수와 보내지 못한 녹음 수 */
+  uploads: { sending: number; failed: number };
+  onRetryUploads: () => void;
   onChangeSupervisor: () => void;
   onStartSession: () => void;
   onEndSession: () => void;
@@ -32,7 +35,7 @@ function clock(totalSeconds: number) {
 
 const rise = (delay: number) => ({ "--d": `${delay}ms` }) as React.CSSProperties;
 
-export default function Standby({ permissions, onStart, profile, recordingCount, session, loadState, actionState, actionError, notice, onChangeSupervisor, onStartSession, onEndSession, onOpenRecordings, onRetry }: Props) {
+export default function Standby({ permissions, onStart, profile, recordingCount, session, loadState, actionState, actionError, notice, uploads, onRetryUploads, onChangeSupervisor, onStartSession, onEndSession, onOpenRecordings, onRetry }: Props) {
   const active = !!session && !session.endedAt;
   const disabled = loadState !== "ready" || actionState === "busy";
   const checkingPermissions = permissions?.microphone === "checking" || permissions?.location === "checking";
@@ -87,7 +90,14 @@ export default function Standby({ permissions, onStart, profile, recordingCount,
       <div className="rise mx-5 mt-2" style={rise(120)}>
         {/* 안내 문구가 나타나거나 사라져도 아래 녹음 버튼이 밀리지 않도록 두 줄 높이를 항상 확보한다. */}
         <div role="status" className="flex min-h-[58px] items-center">
-          {message && <p key={message} className={`fade-in w-full rounded-[14px] px-4 py-2 text-center text-[13px] leading-[1.6] ${notice ? "bg-kakao-soft text-ink" : "text-ink-sub"}`}>{message}</p>}
+          {/* 보내는 중이거나 보내지 못한 녹음이 있으면 안내 문구 대신 보여 준다. 같은 자리를 써서 녹음 버튼이 밀리지 않는다. */}
+          {uploads.sending > 0 || uploads.failed > 0
+            ? <div className="fade-in flex w-full items-center gap-2 rounded-[14px] bg-white px-4 py-2 text-[13px] leading-[1.5] shadow-card">
+              {uploads.failed > 0
+                ? <><span className="flex-1 font-bold text-danger-ink">보내지 못한 녹음 {uploads.failed}건{uploads.sending > 0 ? `, 보내는 중 ${uploads.sending}건` : ""}</span><button type="button" onClick={onRetryUploads} className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-ink px-3 text-[13px] font-bold text-white ${focusStyle}`}><RotateCw className="size-3.5" aria-hidden="true" />다시 보내기</button></>
+                : <><span aria-hidden="true" className="size-4 shrink-0 animate-spin rounded-full border-2 border-line border-t-ink motion-reduce:animate-none" /><span className="flex-1 font-semibold text-ink">녹음 {uploads.sending}건을 서버로 보내는 중이에요. 바로 다음 녹음을 해도 돼요.</span></>}
+            </div>
+            : message && <p key={message} className={`fade-in w-full rounded-[14px] px-4 py-2 text-center text-[13px] leading-[1.6] ${notice ? "bg-kakao-soft text-ink" : "text-ink-sub"}`}>{message}</p>}
         </div>
         {loadState === "error" && <button type="button" onClick={onRetry} className={`mt-2 min-h-11 w-full rounded-button bg-white font-bold shadow-card ${focusStyle}`}>다시 불러오기</button>}
         {actionError && <p role="alert" className="mt-2 text-[13px] text-danger-ink">{actionError}</p>}

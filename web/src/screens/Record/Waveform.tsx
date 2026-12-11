@@ -4,7 +4,7 @@ type Props = {
 
 export default function Waveform({ levels }: Props) {
   return (
-    <div className="flex h-24 w-full items-center justify-center gap-[3px]" aria-hidden="true">
+    <div className="flex h-24 w-full items-center justify-center gap-[3px] [@media(max-height:700px)]:h-12" aria-hidden="true">
       {levels.map((v, i) => (
         <span
           key={i}
